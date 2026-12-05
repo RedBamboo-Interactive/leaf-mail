@@ -3,6 +3,7 @@ import {
   Button,
   EntityRefField,
   Input,
+  ProtectedValueField,
   SectionHeader,
   SettingRow,
   Switch,
@@ -61,7 +62,6 @@ export function MailSettings() {
   const [authUrl, setAuthUrl] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [redirectUrl, setRedirectUrl] = useState("")
-  const fileInput = useRef<HTMLInputElement>(null)
   const [confirmUnbind, setConfirmUnbind] = useState(false)
 
   // The shell's listing hides confidential agents; Mail's owner-only /agents includes
@@ -120,10 +120,16 @@ export function MailSettings() {
     }
   }
 
-  const uploadClient = async (file: File) => {
-    const text = await file.text()
-    await run(() => put(`${BASE}/client`, { json: text }), "OAuth client saved.")
-    if (fileInput.current) fileInput.current.value = ""
+  const updateClient = async (action: () => Promise<unknown>) => {
+    setBusy(true)
+    setError(null)
+    setNote(null)
+    try {
+      await action()
+      await reload()
+    } finally {
+      setBusy(false)
+    }
   }
 
   const connect = async () => {
@@ -175,32 +181,54 @@ export function MailSettings() {
       demand and never stored; only message ids are kept (30 days) to track sync.
     </p>
 
-    <SectionHeader>1 · Google Cloud setup</SectionHeader>
-    <ol className="mail-checklist">
-      <li>In Google Cloud Console, create a project of your own.</li>
-      <li>APIs &amp; Services → Library: enable the <strong>Gmail API</strong>.</li>
-      <li>Google Auth Platform → <strong>Branding</strong>: fill in the app name, support email, <strong>home page URL</strong> and
-        <strong> privacy policy URL</strong> (the repository URL and <code>…/leaf-mail#privacy-model</code> work).
-        <strong> Publish app</strong> only becomes available once Branding is complete.</li>
-      <li><strong>Audience</strong>: User type External, then <strong>Publish app → In production</strong>. It stays unverified, which is fine for personal use.</li>
-      <li><strong>Data Access</strong>: <strong>leave it empty</strong>. Adding <code>gmail.readonly</code> there opens Google's
-        verification form, which a personal install does not need. Mail requests the scope when you connect.</li>
-      <li><strong>Clients</strong>: Create client → Application type <strong>Desktop app</strong>, then download the JSON.</li>
-    </ol>
-    <p role="note" className="mb-3 rounded-md border border-overlay-6 bg-overlay-3 px-3 py-2 text-xs leading-relaxed text-text-muted">
-      If the app stays in Testing mode, Google expires its tokens after 7 days and Mail will ask you to reconnect weekly.
-      During consent, Google warns once that the app is unverified: choose Advanced → continue, since it is your own project.
+    <SectionHeader>Google Cloud setup</SectionHeader>
+    <p className="mb-3 text-xs text-text-muted leading-relaxed">
+      Enable the Gmail API in your project and create a dedicated Desktop app OAuth client.
+      You can use Personal mode when setting up access for your own Google account.
+    </p>
+    <p className="mb-3 flex flex-wrap gap-x-3 text-xs">
+      <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noreferrer" className="underline">Google OAuth setup</a>
+      <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noreferrer" className="underline">Enable Gmail API</a>
     </p>
 
-    <SectionHeader>2 · OAuth client</SectionHeader>
-    <SettingActionRow label="Desktop client JSON" hint={status?.client_configured ? "A client is configured. Upload again to replace it (disconnect first if it is a different client)." : "Upload the client_secret_….json file you downloaded. Web clients are rejected."}>
-      <span className="text-xs text-text-muted">{status?.client_configured ? "Configured" : "Not configured"}</span>
-      <input ref={fileInput} type="file" accept="application/json,.json" className="hidden"
-        onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadClient(file) }} />
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>Upload JSON</Button>
-    </SettingActionRow>
+    <ProtectedValueField
+      className="mb-3"
+      kind="credential-file"
+      label="Google OAuth client"
+      removeLabel="Google OAuth client"
+      description="Use the Desktop app JSON from Google Cloud. Leaf saves the credentials in Keychain."
+      placeholder="Paste the Desktop app JSON"
+      status={{ configured: status?.client_configured === true, protection: "encrypted" }}
+      disabled={busy || !status || pending}
+      allowClear={status?.status === "disconnected" && !pending}
+      onReplace={(json) => updateClient(() => put(`${BASE}/client`, { json }))}
+      onClear={() => updateClient(() => request(`${BASE}/client`, { method: "DELETE" }))}
+    />
 
-    <SectionHeader>3 · Agent</SectionHeader>
+    <SectionHeader>Google account</SectionHeader>
+    <SettingActionRow label="Google sign-in" hint="Opens Google's consent page in a new window. Keep this tab open until it reports Connected.">
+      {status?.status !== "disconnected" && status &&
+        <Button variant="outline" size="sm" disabled={busy} onClick={disconnect}>Disconnect</Button>}
+      <Button size="sm" disabled={busy || pending || !status?.client_configured} onClick={() => void connect()}>
+        {status?.status === "disconnected" ? "Connect to Google" : "Reconnect to Google"}
+      </Button>
+    </SettingActionRow>
+    {authUrl && <div className="mail-card">
+      <p className="mail-muted mb-2">
+        Waiting for Google... If the window did not open, <a href={authUrl} target="_blank" rel="noopener noreferrer" className="underline">open the consent page</a>.
+        The request expires in 10 minutes.
+      </p>
+      <p className="mail-muted mb-1">
+        Finished consent on another device? Its browser ends on a page at <code>http://127.0.0.1:…</code> that fails to
+        load. Copy that full address and paste it here:
+      </p>
+      <div className="flex flex-wrap items-center gap-2 [&>input]:min-w-0 [&>input]:flex-1 [&>input]:basis-48">
+        <Input value={redirectUrl} placeholder="http://127.0.0.1:…/?state=…&code=…" onChange={(event) => setRedirectUrl(event.target.value)} />
+        <Button variant="outline" size="sm" disabled={busy || !redirectUrl.trim()} onClick={() => void complete()}>Complete</Button>
+      </div>
+    </div>}
+
+    <SectionHeader>Private Agent grant</SectionHeader>
     <p className="mb-2 text-xs text-text-muted leading-relaxed">
       Only this agent can read mail (from your private discussions) and receive Mail context and LIVE notices.
     </p>
@@ -227,29 +255,6 @@ export function MailSettings() {
             onClick={() => { setConfirmUnbind(false); void saveConfig({ agent_id: null }) }}>Unbind</Button>
         </div>
       </div>}
-
-    <SectionHeader>4 · Connect</SectionHeader>
-    <SettingActionRow label="Gmail account" hint="Opens Google's consent page in a new window. Keep this tab open until it reports Connected.">
-      {status?.status !== "disconnected" && status &&
-        <Button variant="outline" size="sm" disabled={busy} onClick={disconnect}>Disconnect</Button>}
-      <Button size="sm" disabled={busy || !status?.client_configured} onClick={() => void connect()}>
-        {status?.status === "connected" ? "Reconnect" : "Connect"}
-      </Button>
-    </SettingActionRow>
-    {authUrl && <div className="mail-card">
-      <p className="mail-muted mb-2">
-        Waiting for Google... If the window did not open, <a href={authUrl} target="_blank" rel="noopener noreferrer" className="underline">open the consent page</a>.
-        The request expires in 10 minutes.
-      </p>
-      <p className="mail-muted mb-1">
-        Finished consent on another device? Its browser ends on a page at <code>http://127.0.0.1:…</code> that fails to
-        load. Copy that full address and paste it here:
-      </p>
-      <div className="flex flex-wrap items-center gap-2 [&>input]:min-w-0 [&>input]:flex-1 [&>input]:basis-48">
-        <Input value={redirectUrl} placeholder="http://127.0.0.1:…/?state=…&code=…" onChange={(event) => setRedirectUrl(event.target.value)} />
-        <Button variant="outline" size="sm" disabled={busy || !redirectUrl.trim()} onClick={() => void complete()}>Complete</Button>
-      </div>
-    </div>}
 
     <SectionHeader>LIVE notices</SectionHeader>
     <SettingRow label="Show new mail in LIVE (sender and subject only)"

@@ -33,15 +33,6 @@
   font-size: 0.75rem;
 }
 
-.mail-checklist {
-  color: var(--color-text-muted);
-  font-size: 0.75rem;
-  line-height: 1.5;
-  list-style: decimal;
-  margin: 0.25rem 0 0.5rem 1.25rem;
-}
-
-.mail-checklist code,
 .mail-muted code {
   font-size: 0.7rem;
 }

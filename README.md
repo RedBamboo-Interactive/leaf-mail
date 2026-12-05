@@ -265,21 +265,14 @@ account is connected.
 
 ## Google setup (owner, once)
 
-1. In Google Cloud Console, create your own project and **enable the Gmail API**.
-2. Google Auth Platform → **Branding**: fill in the app name, user support email, **app home page** URL and
-   **privacy policy** URL, plus the developer contact email. **Publish app** stays unavailable until Branding is
-   complete. The repository URL (`https://github.com/RedBamboo-Interactive/leaf-mail`) works as the home page, and
-   `https://github.com/RedBamboo-Interactive/leaf-mail#privacy-model` works as the privacy policy.
-3. **Audience**: External, then **Publish app → In production**. It stays unverified, which is fine for personal use.
-   In *Testing* mode Google expires refresh tokens after 7 days.
-4. **Data Access**: **leave it empty.** Adding `gmail.readonly` there makes it a declared restricted scope and opens
-   Google's verification form (justification and a YouTube demo), which a personal install does not need. Mail
-   requests `gmail.readonly` at consent time, and that works for an unverified app.
-5. **Clients**: Create client → **Desktop app**, then download the JSON.
-6. In RedLeaf, open **Settings → Mail**, upload the JSON, pick the bound agent, and click **Connect**.
+1. For a new personal setup, create a **Desktop app** client using the Google account you will connect. Download the JSON.
+   [Google Auth Platform Personal setup](https://console.cloud.google.com/auth/overview/personal)
+2. Enable **Gmail API** in that client's project. [Gmail API in Google Cloud](https://console.cloud.google.com/apis/library/gmail.googleapis.com)
+3. In **Settings → Mail**, open **Google OAuth client**, choose the JSON file, and click **Save**. The saved credential is held in Leaf Keychain.
+4. Select **Connect to Google**, complete sign-in, then choose who can read Mail under **Private Agent grant**.
 
-During consent Google shows a one-time "Google hasn't verified this app" warning: choose Advanced → continue to
-your app, then allow read access to Gmail.
+Existing Desktop clients can still be used. Google expires non-basic grants for External apps in Testing after seven days.
+[Google Auth Platform audience and testing](https://support.google.com/cloud/answer/15549945?hl=en)
 
 Consent uses the authorization-code flow:
 - PKCE S256, `access_type=offline`, `prompt=consent`, and a 256-bit random `state` that is verified in constant time and is single-use.
