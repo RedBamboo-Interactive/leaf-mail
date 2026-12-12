@@ -107,7 +107,19 @@ public sealed class ExtractorSandbox(string? helperPath)
         var now = Interlocked.Increment(ref _active);
         int seen;
         while (now > (seen = Volatile.Read(ref _maxObserved)) && Interlocked.CompareExchange(ref _maxObserved, now, seen) != seen) { }
-        try { return await RunAsync(bytes, mimeType, filename, charset, kind, ct); }
+        try
+        {
+            // bubblewrap ties the jail to the lifetime of the thread that started it.
+            // Keep that thread alive until the child exits, even when I/O resumes elsewhere.
+            if (OperatingSystem.IsLinux())
+            {
+                return await Task.Factory.StartNew(
+                    () => RunAsync(bytes, mimeType, filename, charset, kind, ct).GetAwaiter().GetResult(),
+                    ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
+
+            return await RunAsync(bytes, mimeType, filename, charset, kind, ct);
+        }
         finally
         {
             Interlocked.Decrement(ref _active);

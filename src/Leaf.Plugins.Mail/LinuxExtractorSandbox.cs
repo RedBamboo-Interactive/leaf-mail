@@ -21,7 +21,9 @@ internal static class LinuxExtractorSandbox
         var info = ExtractorSandbox.StartInfo(Prlimit);
         info.WorkingDirectory = "/";
         info.Environment["DOTNET_ROOT"] = "/dotnet";
-        info.Environment["DOTNET_GCHeapHardLimit"] = (ExtractorSandbox.JobMemoryLimit * 3 / 4).ToString("X", CultureInfo.InvariantCulture);
+        // RLIMIT_DATA also charges native allocations and runtime mappings. Leave room
+        // for those so large documents reach the extractor's managed memory checks.
+        info.Environment["DOTNET_GCHeapHardLimit"] = (ExtractorSandbox.JobMemoryLimit / 2).ToString("X", CultureInfo.InvariantCulture);
         var cpuSeconds = (int)ExtractorSandbox.CpuTimeLimit.TotalSeconds;
         foreach (var arg in new[]
         {
