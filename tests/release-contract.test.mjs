@@ -48,6 +48,10 @@ test("metadata records the builder-supplied commits where the signed record read
     builtAt: "2026-08-08T09:00:00.000Z",
   })))
   assert.equal(metadata.toolchain.releaseTool, redleaf)
+  assert.deepEqual(metadata.targetPlatform, { operatingSystem: "windows", architecture: "x64" })
+  assert.deepEqual(buildMetadata(producer, manifest, {}, "linux").targetPlatform,
+    { operatingSystem: "linux", architecture: "x64" })
+  assert.throws(() => buildMetadata(producer, manifest, {}, "macos"), /must target/)
   assert.deepEqual(Object.fromEntries(metadata.buildInputs.map((item) => [item.id, item.commit])), {
     "leaf-sdk": redleaf,
     ...Object.fromEntries(producer.redbamboo.inputs.map((item) => [item.id, redbamboo])),

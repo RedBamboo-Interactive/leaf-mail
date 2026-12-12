@@ -71,7 +71,7 @@ public sealed class SandboxTests(ITestOutputHelper output)
     {
         Assert.NotNull(Sandbox.HelperPath);
         Assert.True(Path.IsPathFullyQualified(Sandbox.HelperPath));
-        Assert.Equal(Path.Combine(Path.GetDirectoryName(typeof(ExtractorSandbox).Assembly.Location)!, "extractor", "Leaf.Plugins.Mail.Extractor.exe"),
+        Assert.Equal(Path.Combine(Path.GetDirectoryName(typeof(ExtractorSandbox).Assembly.Location)!, "extractor", ExtractorSandbox.HelperFile),
             Sandbox.HelperPath);
     }
 
@@ -190,6 +190,7 @@ public sealed class SandboxTests(ITestOutputHelper output)
     [Fact]
     public async Task A_helper_that_answers_nonsense_is_unreadable()
     {
+        if (!OperatingSystem.IsWindows()) return;
         // sort.exe reads stdin and writes it back sorted: a well-behaved process, but not our protocol.
         var sort = Path.Combine(Environment.SystemDirectory, "sort.exe");
         Assert.True(File.Exists(sort));
@@ -247,6 +248,7 @@ public sealed class SandboxTests(ITestOutputHelper output)
     [Fact]
     public void Windows_reports_the_job_limits_as_set()
     {
+        if (!OperatingSystem.IsWindows()) return;
         using var job = JobObject.Create();
         var limits = job.Describe();
         Assert.Equal(512L * 1024 * 1024, limits.JobMemoryLimit);
@@ -262,6 +264,7 @@ public sealed class SandboxTests(ITestOutputHelper output)
     public async Task A_process_in_the_job_cannot_start_another()
     {
         // cmd waits for a line on stdin (a builtin, no child), then tries to run a second cmd.
+        if (!OperatingSystem.IsWindows()) return;
         using var job = JobObject.Create();
         using var cmd = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
             "/d /c \"set /p x= & cmd.exe /d /c exit 7\"")
@@ -282,9 +285,9 @@ public sealed class SandboxTests(ITestOutputHelper output)
     public void The_manifest_declares_the_helper_as_a_process_permission()
     {
         // Parse validates the manifest the way the kernel does.
-        var permission = Assert.Single(new MailPlugin().Manifest.Permissions, p => p.Kind == "process");
-        Assert.Equal(ExtractorSandbox.HelperFile, permission.Target);
-        Assert.Contains("job object", permission.Reason);
+        var targets = new MailPlugin().Manifest.Permissions
+            .Where(p => p.Kind == "process").Select(p => p.Target).ToArray();
+        Assert.Equal(new[] { "Leaf.Plugins.Mail.Extractor.exe", "/usr/bin/prlimit", "/usr/bin/bwrap" }, targets);
     }
 
     [Fact]

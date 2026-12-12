@@ -7,13 +7,13 @@ namespace Leaf.Plugins.Mail;
 
 /// <summary>
 /// Runs attachment text extraction in the extractor helper, one process per extraction, inside a
-/// Windows job object with hard limits. Glyph amplification cannot be bounded inside PdfPig (a
+/// platform-specific process jail with hard limits. Glyph amplification cannot be bounded inside PdfPig (a
 /// 65 KB PDF can make content parsing allocate gigabytes), so PDF, HTML, calendar and message
 /// parsing never run in the kernel process. Plain text and CSV, which are only decoded up to the
 /// text cap, stay in process.
 /// <para>
 /// The helper is resolved from the plugin's own directory, never from PATH. It is started with a
-/// minimal environment (no execution token or other secrets), assigned to the job before it
+/// minimal environment (no execution token or other secrets), isolated before it
 /// receives any bytes, fed the attachment on stdin and read back as bounded JSON on stdout.
 /// Any job limit, the wall clock, or a cancelled request kills the whole job; a limit reports
 /// <c>too_complex</c>, and a missing, crashing, or misbehaving helper reports <c>unreadable</c>.
@@ -23,7 +23,8 @@ namespace Leaf.Plugins.Mail;
 public sealed class ExtractorSandbox(string? helperPath)
 {
     public const string HelperFolder = "extractor";
-    public const string HelperFile = "Leaf.Plugins.Mail.Extractor.exe";
+    public static string HelperFile => OperatingSystem.IsLinux()
+        ? "Leaf.Plugins.Mail.Extractor.dll" : "Leaf.Plugins.Mail.Extractor.exe";
     private const string PluginAssemblyFile = "Leaf.Plugins.Mail.dll";
 
     /// <summary>Committed memory of the whole job (the helper's GC heap limit is 75% of it).</summary>
@@ -122,16 +123,28 @@ public sealed class ExtractorSandbox(string? helperPath)
         ct.ThrowIfCancellationRequested();
         if (helperPath == null || !File.Exists(helperPath))
             return Unreadable(kind, "The attachment reader is not installed");
-        if (!OperatingSystem.IsWindows())
-            return Unreadable(kind, "The attachment reader needs Windows job objects");
+        JobObject? windowsJob = null;
+        ProcessStartInfo? startInfo;
+        if (OperatingSystem.IsWindows())
+        {
+            startInfo = StartInfo(helperPath);
+            try { windowsJob = JobObject.Create(); }
+            catch (Win32Exception) { return Unreadable(kind, "The attachment reader could not be isolated"); }
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            startInfo = LinuxExtractorSandbox.StartInfo(helperPath, DotnetRoot());
+            if (startInfo == null)
+                return Unreadable(kind, "The attachment reader requires bubblewrap, prlimit and a shared .NET runtime");
+        }
+        else
+        {
+            return Unreadable(kind, "The attachment reader cannot be isolated on this platform");
+        }
 
-        JobObject job;
-        try { job = JobObject.Create(); }
-        catch (Win32Exception) { return Unreadable(kind, "The attachment reader could not be isolated"); }
-        using var _ = job;
-
+        using var job = windowsJob;
         var clock = Stopwatch.StartNew();
-        using var process = new Process { StartInfo = StartInfo(helperPath) };
+        using var process = new Process { StartInfo = startInfo };
         try
         {
             if (!process.Start()) return Unreadable(kind, "The attachment reader could not be started");
@@ -142,25 +155,38 @@ public sealed class ExtractorSandbox(string? helperPath)
         }
 
         // The helper blocks on stdin until it has the bytes, so it is inside the job before it sees any.
-        try { job.Assign(process); }
+        try { job?.Assign(process); }
         catch (Win32Exception)
         {
-            job.Terminate(KilledExitCode);
+            job?.Terminate(KilledExitCode);
             try { process.Kill(); } catch (InvalidOperationException) { }
             await process.WaitForExitAsync(CancellationToken.None);
             return Unreadable(kind, "The attachment reader could not be isolated");
+        }
+
+        void Kill()
+        {
+            if (job != null)
+            {
+                job.Terminate(KilledExitCode);
+                return;
+            }
+
+            // bubblewrap kills the sandbox when its launcher dies.
+            try { process.Kill(); }
+            catch (InvalidOperationException) { }
         }
 
         string? limit = null;
         var oversized = false;
         using var deadline = new CancellationTokenSource(WallClock);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
-        using (stop.Token.Register(() => job.Terminate(KilledExitCode)))
+        using (stop.Token.Register(Kill))
         {
             var output = ReadBoundedAsync(process.StandardOutput.BaseStream, AttachmentWire.MaxResponseBytes, () =>
             {
                 oversized = true;
-                job.Terminate(KilledExitCode);
+                Kill();
             });
             var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
             try
@@ -174,16 +200,18 @@ public sealed class ExtractorSandbox(string? helperPath)
             try { await errors; } catch (IOException) { }
 
             clock.Stop();
-            var (peak, cpu) = job.Accounting();
+            var (peak, cpu) = job?.Accounting() ?? (0L, TimeSpan.Zero);
             ct.ThrowIfCancellationRequested();
             var exitCode = process.ExitCode;
             if (deadline.IsCancellationRequested) limit = "time";
-            else if (cpu >= CpuTimeLimit) limit = "time";
+            else if (cpu >= CpuTimeLimit || (OperatingSystem.IsLinux() && exitCode == 128 + 24)) limit = "time";
             else if (exitCode == OutOfMemoryExitCode || (exitCode != 0 && peak >= JobMemoryLimit * 7 / 10)) limit = "memory";
             var stats = new SandboxStats(peak, cpu, clock.Elapsed, exitCode, limit);
 
             if (limit != null) return AttachmentExtractor.TooComplex(kind, limit) with { Sandbox = stats };
             if (oversized) return Unreadable(kind, "The attachment reader returned too much data", stats);
+            if (OperatingSystem.IsLinux() && exitCode == 4)
+                return Unreadable(kind, "The attachment reader could not restrict child processes", stats);
             if (exitCode != 0 || response == null) return Unreadable(kind, "The attachment reader stopped unexpectedly", stats);
             return AttachmentWire.ReadResult(response) is { } result
                 ? result with { Sandbox = stats }

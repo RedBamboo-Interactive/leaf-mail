@@ -18,6 +18,8 @@ const PERMISSIONS = [
   { kind: "net", target: "accounts.google.com", reason: "Owner consent page opened in the owner's browser" },
   { kind: "net", target: "127.0.0.1", reason: "Ephemeral loopback listener receiving the OAuth redirect during a consent attempt" },
   { kind: "process", target: "Leaf.Plugins.Mail.Extractor.exe", reason: "Bundled attachment text extractor (backend/extractor/, never PATH), started once per PDF, HTML, calendar or email attachment read, inside a Windows job object (512 MB, 15 s, one process, no UI): bytes in on stdin, text out on stdout, no network, nothing written to disk" },
+  { kind: "process", target: "/usr/bin/prlimit", reason: "Linux attachment helper memory, CPU and core dump limits" },
+  { kind: "process", target: "/usr/bin/bwrap", reason: "Linux attachment helper in private namespaces with read-only runtime and extractor mounts, no host network or credentials" },
 ]
 const SLOTS = [
   { surface: "backend", role: "contributes", id: "nova-mail-context", target: "nova", slot: "context-contributor", contract: "leaf.context-fragment/1" },
@@ -150,7 +152,8 @@ export function checkDependencyCommits(supplied, checkouts) {
   ]) if (actual !== expected) fail(`The ${label} checkout is at ${actual}, but the builder supplied ${expected}.`)
 }
 
-export function buildMetadata(input, manifest, source) {
+export function buildMetadata(input, manifest, source, targetOs = input.targetPlatform.operatingSystem) {
+  if (targetOs !== "windows" && targetOs !== "linux") fail("Mail Release output must target windows/x64 or linux/x64.")
   const compatibility = { kernelApi: manifest.kernelApi }
   addOptional(compatibility, "computeApi", manifest.computeApi)
   addOptional(compatibility, "productVersion", manifest.productVersion)
@@ -159,7 +162,7 @@ export function buildMetadata(input, manifest, source) {
     metadataType: "redleaf-extension-release-metadata",
     classification: input.classification,
     compatibility,
-    targetPlatform: input.targetPlatform,
+    targetPlatform: { ...input.targetPlatform, operatingSystem: targetOs },
     buildId: `source-${source.mailCommit}`,
     builtAt: source.builtAt,
     repository: { id: input.component.id, repositoryUrl: source.mailUrl, commit: source.mailCommit },
@@ -201,7 +204,7 @@ function args(values) {
     if (!values[i]?.startsWith("--") || values[i + 1] === undefined) fail("Arguments must use --name value.")
     parsed.set(values[i].slice(2), values[i + 1])
   }
-  return (name) => parsed.get(name) ?? fail(`--${name} is required.`)
+  return (name, fallback) => parsed.get(name) ?? fallback ?? fail(`--${name} is required.`)
 }
 
 function collect(get) {
@@ -248,7 +251,7 @@ function collect(get) {
     redleafCommit: supplied.redleaf,
     redbambooCommit: supplied.redbamboo,
     builtAt,
-  })
+  }, get("target-os", input.targetPlatform.operatingSystem))
   const locks = Object.fromEntries(LOCKS.map((item) => [item.id, resolve(repository, item.path)]))
   locks["redbamboo-pnpm-lock"] = resolve(redbamboo, input.redbamboo.lockPath)
   for (const [id, path] of Object.entries(locks)) if (!statSync(path).isFile()) fail(`Lock '${id}' is missing.`)

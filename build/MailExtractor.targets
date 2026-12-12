@@ -7,6 +7,9 @@
   <PropertyGroup>
     <MailExtractorProject>$(MSBuildThisFileDirectory)..\src\Leaf.Plugins.Mail.Extractor\Leaf.Plugins.Mail.Extractor.csproj</MailExtractorProject>
     <MailExtractorFolder>extractor</MailExtractorFolder>
+    <MailExtractorOs Condition="'$(LeafTargetOs)' != ''">$(LeafTargetOs)</MailExtractorOs>
+    <MailExtractorOs Condition="'$(MailExtractorOs)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">windows</MailExtractorOs>
+    <MailExtractorOs Condition="'$(MailExtractorOs)' == ''">linux</MailExtractorOs>
   </PropertyGroup>
 
   <!-- Restored and built before this project, but never referenced or copied as an assembly,
@@ -24,9 +27,12 @@
       <_MailExtractorOutput>@(_MailExtractorAssembly->'%(RootDir)%(Directory)')</_MailExtractorOutput>
     </PropertyGroup>
     <ItemGroup>
-      <_MailExtractorFile Include="$(_MailExtractorOutput)**\*" />
+      <_MailExtractorFile Include="$(_MailExtractorOutput)**\*"
+        Exclude="$(_MailExtractorOutput)Leaf.Plugins.Mail.Extractor;$(_MailExtractorOutput)Leaf.Plugins.Mail.Extractor.exe" />
+      <_MailExtractorFile Include="$(_MailExtractorOutput)Leaf.Plugins.Mail.Extractor.exe" Condition="'$(MailExtractorOs)' == 'windows'" />
     </ItemGroup>
-    <Error Condition="!Exists('$(_MailExtractorOutput)Leaf.Plugins.Mail.Extractor.exe')" Text="The extractor helper was not built (no apphost in $(_MailExtractorOutput))." />
+    <Error Condition="!Exists('$(_MailExtractorOutput)Leaf.Plugins.Mail.Extractor.dll')" Text="The extractor helper assembly was not built in $(_MailExtractorOutput)." />
+    <Error Condition="'$(MailExtractorOs)' == 'windows' and !Exists('$(_MailExtractorOutput)Leaf.Plugins.Mail.Extractor.exe')" Text="The extractor helper was not built (no apphost in $(_MailExtractorOutput))." />
     <Copy SourceFiles="@(_MailExtractorFile)" DestinationFiles="@(_MailExtractorFile->'$(OutDir)$(MailExtractorFolder)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
     </Copy>
@@ -34,7 +40,7 @@
 
   <Target Name="PublishMailExtractor" AfterTargets="Publish" DependsOnTargets="CopyMailExtractor">
     <ItemGroup>
-      <_MailExtractorPublished Include="$(OutDir)$(MailExtractorFolder)\**\*" />
+      <_MailExtractorPublished Include="@(_MailExtractorFile)" />
     </ItemGroup>
     <Copy SourceFiles="@(_MailExtractorPublished)" DestinationFiles="@(_MailExtractorPublished->'$(PublishDir)$(MailExtractorFolder)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>

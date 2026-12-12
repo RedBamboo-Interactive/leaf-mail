@@ -15,7 +15,7 @@ It has no app route. The frontend contributes one **Settings → Mail** panel.
   `include_granted_scopes` is never sent.
 - The Gmail client issues only `GET` requests, plus `GET`s inside Gmail's batch endpoint. There is no
   code path that sends, modifies, labels, or deletes mail. IMAP and app passwords are not used.
-- Attachments and "wait for a message" helpers are deliberately not part of phase 1.
+- Mail reads supported attachments.
 
 ## API
 
@@ -88,7 +88,14 @@ They follow the same caller policy as `/messages`.
 
   Any limit reports `too_complex`; a missing, crashing, or misbehaving helper reports `unreadable`, never an error.
   The concurrency gate (2) holds until the helper has exited. Plain text and CSV are only decoded up to the text cap
-  and stay in process. Manifest permission: `process` / `Leaf.Plugins.Mail.Extractor.exe`.
+  and stay in process.
+- **Linux:** the package runs the managed extractor with a shared .NET 9 or later runtime. Complex attachments
+  require bubblewrap at `/usr/bin/bwrap`, prlimit at `/usr/bin/prlimit` (util-linux), libseccomp and enabled
+  unprivileged user namespaces for bubblewrap. The helper gets private user, PID and network namespaces,
+  read-only mounts and a seccomp filter that keeps it from spawning processes. Missing or blocked isolation
+  makes complex attachments unreadable. OAuth, inbox counts, search, messages and bounded plain-text or CSV
+  extraction work independently of the attachment jail. On a remote Leaf, use the consent panel's redirect URL
+  fallback when Google redirects to loopback on your browser's machine.
 - **Limits:**
   - **Download:** 15 MB, checked against Gmail's part size first and enforced again while reading the response.
     Personal Gmail caps attachments at 25 MB.
