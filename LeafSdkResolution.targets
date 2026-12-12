@@ -1,0 +1,27 @@
+<Project>
+  <!-- Resolve before NuGet evaluates the project graph. Keep this file identical in Leaf source SDK consumers. -->
+  <PropertyGroup>
+    <_LeafSdkWorkspace>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..'))</_LeafSdkWorkspace>
+    <!-- Code puts linked checkouts at <checkout>.worktrees/<branch>. The registered checkout
+         and its SDK siblings live one directory above that worktree container. -->
+    <_LeafSdkCodeWorktree Condition="$([System.IO.File]::Exists('$(MSBuildThisFileDirectory).git')) And $(_LeafSdkWorkspace.EndsWith('.worktrees'))">true</_LeafSdkCodeWorktree>
+    <_LeafSdkWorkspace Condition="'$(_LeafSdkCodeWorktree)' == 'true'">$([MSBuild]::NormalizePath('$(_LeafSdkWorkspace)', '..'))</_LeafSdkWorkspace>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(LeafSdkProject)' == '' And ('$(_LeafSdkAllowAssembly)' != 'true' Or '$(LeafSdkAssembly)' == '')">
+    <_LeafSdkSibling>$([MSBuild]::NormalizePath('$(_LeafSdkWorkspace)', 'leaf-sdk', 'src', 'Leaf.Sdk', 'Leaf.Sdk.csproj'))</_LeafSdkSibling>
+    <_LeafSdkRedLeaf>$([MSBuild]::NormalizePath('$(_LeafSdkWorkspace)', 'redleaf', 'src', 'Leaf.Sdk', 'Leaf.Sdk.csproj'))</_LeafSdkRedLeaf>
+    <LeafSdkProject Condition="'$(_LeafSdkRedLeafOnly)' != 'true' And Exists('$(_LeafSdkSibling)')">$(_LeafSdkSibling)</LeafSdkProject>
+    <LeafSdkProject Condition="'$(LeafSdkProject)' == '' And Exists('$(_LeafSdkRedLeaf)')">$(_LeafSdkRedLeaf)</LeafSdkProject>
+    <_LeafSdkUsePackage Condition="'$(LeafSdkProject)' == '' And '$(_LeafSdkCodeWorktree)' != 'true' And '$(_LeafSdkStandalonePackage)' == 'true'">true</_LeafSdkUsePackage>
+  </PropertyGroup>
+
+  <Target Name="ValidateLeafSdk" BeforeTargets="_GenerateRestoreProjectPathWalk;CollectPackageReferences;PrepareForBuild">
+    <Error Code="LEAFSDK001"
+           Condition="'$(_LeafSdkAllowAssembly)' == 'true' And '$(LeafSdkAssembly)' != '' And !Exists('$(LeafSdkAssembly)')"
+           Text="Leaf.Sdk assembly '$(LeafSdkAssembly)' was not found. Pass -p:LeafSdkAssembly with the path to a built Leaf.Sdk.dll." />
+    <Error Code="LEAFSDK001"
+           Condition="('$(_LeafSdkAllowAssembly)' != 'true' Or '$(LeafSdkAssembly)' == '') And '$(_LeafSdkUsePackage)' != 'true' And ('$(LeafSdkProject)' == '' Or !Exists('$(LeafSdkProject)'))"
+           Text="Leaf.Sdk project was not found. Put a RedLeaf source checkout named redleaf beside the plugin's registered checkout, or pass -p:LeafSdkProject with the path to src/Leaf.Sdk/Leaf.Sdk.csproj. LeafSdkProject='$(LeafSdkProject)'." />
+  </Target>
+</Project>

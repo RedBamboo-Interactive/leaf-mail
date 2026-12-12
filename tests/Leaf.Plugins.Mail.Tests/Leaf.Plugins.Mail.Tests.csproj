@@ -20,8 +20,11 @@
   <!-- The plugin references Leaf.Sdk with Private=false (the kernel supplies it); the test
        host is not the kernel, so it references the same SDK input directly. -->
   <PropertyGroup>
-    <LeafSdkProject Condition="'$(LeafSdkAssembly)' == '' And '$(LeafSdkProject)' == '' And Exists('..\..\..\redleaf\src\Leaf.Sdk\Leaf.Sdk.csproj')">..\..\..\redleaf\src\Leaf.Sdk\Leaf.Sdk.csproj</LeafSdkProject>
+    <_LeafSdkRedLeafOnly>true</_LeafSdkRedLeafOnly>
+    <_LeafSdkAllowAssembly>true</_LeafSdkAllowAssembly>
   </PropertyGroup>
+
+  <Import Project="../../LeafSdkResolution.targets" />
   <ItemGroup Condition="'$(LeafSdkAssembly)' != ''">
     <Reference Include="Leaf.Sdk"><HintPath>$(LeafSdkAssembly)</HintPath></Reference>
   </ItemGroup>
