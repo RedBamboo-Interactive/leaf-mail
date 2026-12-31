@@ -9,7 +9,7 @@ overrides:
   nanoid: 5.1.16
   source-map-js: 1.2.2
   undici: 7.30.2
-  ws: 8.23.1
+  ws: 8.23.4
 
 importers:
 
@@ -390,7 +390,7 @@ packages:
   isomorphic-ws@5.0.0:
     resolution: {integrity: sha512-muId7Zzn9ywDsyXgTIafTry2sV3nySZeUDe6YedVd1Hvuuep5AsIlqK+XefWpYTyJG5e503F2xIuT2lcU6rCSw==}
     peerDependencies:
-      ws: 8.23.1
+      ws: 8.23.4
 
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
@@ -670,8 +670,8 @@ packages:
       yaml:
         optional: true
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -726,10 +726,10 @@ snapshots:
       '@module-federation/sdk': 2.9.2
       '@module-federation/third-party-dts-extractor': 2.9.2
       adm-zip: 0.6.1
-      isomorphic-ws: 5.0.0(ws@8.23.1)
+      isomorphic-ws: 5.0.0(ws@8.23.4)
       typescript: 6.0.3
       undici: 7.30.2
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -938,9 +938,9 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
-  isomorphic-ws@5.0.0(ws@8.23.1):
+  isomorphic-ws@5.0.0(ws@8.23.4):
     dependencies:
-      ws: 8.23.1
+      ws: 8.23.4
 
   jiti@2.7.0: {}
 
@@ -1134,4 +1134,4 @@ snapshots:
       fsevents: 2.3.3
       jiti: 2.7.0
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
